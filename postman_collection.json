@@ -1,0 +1,109 @@
+{
+  "info": {
+    "name": "Bodywise CRM",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "apiKey",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Submit entry",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/entries",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "entries"
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Maria Santos\",\n  \"emailAddress\": \"maria@example.com\",\n  \"contactNumber\": \"+63 917 555 0142\",\n  \"message\": \"Which plan suits a beginner?\",\n  \"personalID\": \"BW-1001\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Get entries by personalID",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/entries?personalID=BW-1001",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "entries"
+          ],
+          "query": [
+            {
+              "key": "personalID",
+              "value": "BW-1001"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Update entry",
+      "request": {
+        "method": "PATCH",
+        "url": {
+          "raw": "{{baseUrl}}/api/entries/:id",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "entries",
+            ":id"
+          ],
+          "variable": [
+            {
+              "key": "id",
+              "value": "1"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-API-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"contactNumber\": \"+63 917 555 0199\",\n  \"status\": \"contacted\"\n}"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Secrets (.env.example is safe to commit)
+.env
+.env.*
+!.env.example
+*.pem
+
+# Customer data
+data/
+backups/
+*.db
+*.db-shm
+*.db-wal
+
+# Logs
+*.log
+
+# Editor, OS and local tool settings
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
