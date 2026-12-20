@@ -51,7 +51,47 @@ const reply = ({ status, body }: Reply) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 export const isProxyConfigured = () =>
-  env("SHOPIFY_APP_SECRET").length > 0 && env("SHOPIFY_SHOP").length > 0 && env("SHOPIFY_ADMIN_TOKEN").length > 0;
+  env("SHOPIFY_APP_SECRET").length > 0 &&
+  env("SHOPIFY_SHOP").length > 0 &&
+  (env("SHOPIFY_ADMIN_TOKEN").length > 0 || env("SHOPIFY_CLIENT_ID").length > 0);
+
+/** Renewed this long before Shopify would expire it. */
+const TOKEN_MARGIN_MS = 5 * 60_000;
+let issued: { token: string; expiresAt: number } | null = null;
+let pending: Promise<string> | null = null;
+
+async function requestToken(): Promise<string> {
+  const res = await fetch(`https://${env("SHOPIFY_SHOP")}/admin/oauth/access_token`, {
+    method: "POST",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: env("SHOPIFY_CLIENT_ID"),
+      client_secret: env("SHOPIFY_APP_SECRET"),
+    }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || typeof data?.access_token !== "string")
+    throw new Error(`Shopify refused a token: ${res.status} ${data?.error ?? ""}`);
+  issued = { token: data.access_token, expiresAt: Date.now() + (Number(data.expires_in) || 0) * 1000 };
+  return issued.token;
+}
+
+/**
+ * A fixed SHOPIFY_ADMIN_TOKEN wins when there is one. Dev Dashboard apps have
+ * none, only tokens lasting 24 hours, so those are requested and renewed here.
+ */
+async function adminToken(): Promise<string> {
+  const fixed = env("SHOPIFY_ADMIN_TOKEN");
+  if (fixed) return fixed;
+  if (issued && Date.now() < issued.expiresAt - TOKEN_MARGIN_MS) return issued.token;
+  // Simultaneous callers share one request.
+  pending ??= requestToken().finally(() => {
+    pending = null;
+  });
+  return pending;
+}
 
 /**
  * Shopify's recipe: drop `signature`, format what is left as name=value using
@@ -99,17 +139,25 @@ async function personalIDOf(customerID: string): Promise<string | null> {
   if (cached && Date.now() - cached.at < LOOKUP_TTL_MS) return cached.personalID;
 
   const version = env("SHOPIFY_API_VERSION") || "2026-10";
-  const res = await fetch(`https://${env("SHOPIFY_SHOP")}/admin/api/${version}/graphql.json`, {
-    method: "POST",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": env("SHOPIFY_ADMIN_TOKEN") },
-    body: JSON.stringify({
-      query: `query($id: ID!, $namespace: String!, $key: String!) {
-        customer(id: $id) { metafield(namespace: $namespace, key: $key) { value } }
-      }`,
-      variables: { id: `gid://shopify/Customer/${customerID}`, ...METAFIELD },
-    }),
-  });
+  const ask = async () =>
+    fetch(`https://${env("SHOPIFY_SHOP")}/admin/api/${version}/graphql.json`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": await adminToken() },
+      body: JSON.stringify({
+        query: `query($id: ID!, $namespace: String!, $key: String!) {
+          customer(id: $id) { metafield(namespace: $namespace, key: $key) { value } }
+        }`,
+        variables: { id: `gid://shopify/Customer/${customerID}`, ...METAFIELD },
+      }),
+    });
+
+  let res = await ask();
+  if (res.status === 401 && issued) {
+    // Revoked early, for example by reinstalling the app. Try once with a new one.
+    issued = null;
+    res = await ask();
+  }
 
   if (!res.ok) throw new Error(`Admin API answered ${res.status}`);
   const data = await res.json();
