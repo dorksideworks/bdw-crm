@@ -237,10 +237,12 @@ or taken, and so is `message`, which is what the visitor wrote.
 2. Give the app the `read_customers` scope and install it, so the personal ID
    can be looked up.
 
-3. Fill in `SHOPIFY_APP_SECRET`, `SHOPIFY_SHOP` and `SHOPIFY_ADMIN_TOKEN` in
-   `.env`, then run `sudo ./deploy.sh`.
+3. Fill in `SHOPIFY_APP_SECRET`, `SHOPIFY_SHOP` and `SHOPIFY_CLIENT_ID` in
+   `.env`, then run `sudo ./deploy.sh`. The server requests its own Admin API
+   tokens and renews them. An older app with a permanent token can use
+   `SHOPIFY_ADMIN_TOKEN` instead of the client ID.
 
-Leave those three empty and the feature stays off: the member endpoints answer
+Leave those empty and the feature stays off: the member endpoints answer
 `503` and nothing else changes.
 
 ### When it refuses
@@ -252,7 +254,7 @@ Leave those three empty and the feature stays off: the member endpoints answer
 | `404` | That entry does not exist, or belongs to another member |
 | `422` | A field is invalid, keyed by field name as everywhere else |
 | `429` | More than 120 requests in a minute from one member |
-| `503` | The three settings above are not filled in |
+| `503` | The settings above are not filled in |
 
 A signed request refused for being out of date writes a line to the log saying
 so: that one means this server's clock is wrong, not the shop.
