@@ -45,6 +45,10 @@ export function createEntry(input: EntryInput): Entry {
     .get({ ...input, createdAt: new Date().toISOString() }) as Entry;
 }
 
+export function entryById(id: number): Entry | undefined {
+  return db().prepare(`SELECT ${COLUMNS} FROM entries WHERE id = ?`).get(id) as Entry | undefined;
+}
+
 export function entriesByPersonalID(personalID: string): Entry[] {
   return db()
     .prepare(`SELECT ${COLUMNS} FROM entries WHERE personal_id = ? ORDER BY id DESC`)
