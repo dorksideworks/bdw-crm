@@ -1,6 +1,8 @@
+import { after } from "next/server";
 import { fromWebsite, invalid, preflight, readFields, withApiKey } from "@/lib/api";
 import { createEntry, entriesByPersonalID } from "@/lib/db";
 import { entrySchema } from "@/lib/entry";
+import { notifyRepOfLead } from "@/lib/lead-notice";
 
 export function POST(req: Request) {
   return fromWebsite(req, async () => {
@@ -8,7 +10,13 @@ export function POST(req: Request) {
     if (error) return error;
     const parsed = entrySchema.safeParse(fields);
     if (!parsed.success) return invalid(parsed.error);
-    return { status: 201, body: { entry: createEntry(parsed.data) } };
+    const entry = createEntry(parsed.data);
+
+    // Runs once the 201 has gone out, so the website never waits on a rep
+    // lookup or on Klaviyo, and a failure in either cannot cost us the lead.
+    after(() => notifyRepOfLead(entry));
+
+    return { status: 201, body: { entry } };
   });
 }
 
