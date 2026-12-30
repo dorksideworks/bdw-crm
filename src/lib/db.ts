@@ -27,6 +27,18 @@ function db() {
     );
     CREATE INDEX IF NOT EXISTS entries_personal_id ON entries (personal_id);
     CREATE INDEX IF NOT EXISTS entries_created_at ON entries (created_at);
+
+    -- Where to send "you have a new lead". Not a copy of the rep directory and
+    -- not authoritative: a cache, so that a rep with twenty leads is looked up
+    -- once rather than twenty times, and so that a lead arriving while the
+    -- lookup is unreachable still reaches somebody.
+    CREATE TABLE IF NOT EXISTS reps (
+      personal_id TEXT PRIMARY KEY,
+      email       TEXT NOT NULL,
+      first_name  TEXT,
+      last_name   TEXT,
+      checked_at  TEXT NOT NULL
+    );
   `);
   return (globalForDb.crmDb = conn);
 }
@@ -145,4 +157,38 @@ export function countByStatus(q: string): Record<Status | "all", number> {
     counts.all += n;
   }
   return counts;
+}
+
+/* ---- the rep behind a personal ID --------------------------------------
+   Only ever written by src/lib/reps.ts, which owns deciding whether a cached
+   row is still worth trusting. */
+
+export type CachedRep = {
+  personalID: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  checkedAt: string;
+};
+
+export function repFromCache(personalID: string): CachedRep | undefined {
+  return db()
+    .prepare(
+      `SELECT personal_id AS personalID, email, first_name AS firstName,
+              last_name AS lastName, checked_at AS checkedAt
+         FROM reps WHERE personal_id = ?`,
+    )
+    .get(personalID) as CachedRep | undefined;
+}
+
+export function cacheRep(rep: Omit<CachedRep, "checkedAt">) {
+  db()
+    .prepare(
+      `INSERT INTO reps (personal_id, email, first_name, last_name, checked_at)
+       VALUES (@personalID, @email, @firstName, @lastName, @checkedAt)
+       ON CONFLICT(personal_id) DO UPDATE SET
+         email = excluded.email, first_name = excluded.first_name,
+         last_name = excluded.last_name, checked_at = excluded.checked_at`,
+    )
+    .run({ ...rep, checkedAt: new Date().toISOString() });
 }
